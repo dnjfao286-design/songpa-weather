@@ -11,11 +11,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="생각대로 날씨">
 <meta name="format-detection" content="telephone=no">
-<link rel="manifest" href="./manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="./style.css?v=1.0.2">
+<link rel="manifest" href="./manifest.json?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=2">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2">
+<link rel="stylesheet" href="./style.css?v=2">
 </head>
 <body>
 
@@ -39,7 +38,7 @@
   <section class="card hero" id="heroCard" aria-label="현재 날씨">
     <div class="hero-top">
       <div class="hero-loc"><b id="areaName">송파 삼전동</b><span class="hero-upd" id="updatedAt">불러오는 중…</span></div>
-      <span class="src-note">Open-Meteo 예보 기준</span>
+      <span class="src-note" id="srcNote">기상청 예보 기준</span>
     </div>
     <div class="hero-main">
       <div class="hero-icon" id="heroIcon"></div>
@@ -61,16 +60,15 @@
   <section class="card radar-card" id="radarSec" aria-label="실시간 강수 레이더">
     <div class="sec-head">
       <h2>실시간 강수 레이더</h2>
-      <span class="sec-sub live-txt" id="radarTime">불러오는 중…</span>
+      <span class="sec-sub live-txt" id="radarTime">기상청 날씨누리 · 실시간</span>
     </div>
-    <div class="radar-map" id="radarMap"></div>
-    <div class="radar-ctrl">
-      <button id="radarPlay" class="radar-play" type="button" aria-label="레이더 재생 또는 일시정지">⏸</button>
-      <input id="radarSlider" type="range" min="0" max="0" value="0" step="1" aria-label="레이더 시각 선택">
+    <div class="radar-wrap" id="radarWrap">
+      <iframe id="kmaFrame" class="radar-iframe" title="기상청 레이더 영상" loading="lazy" allow="geolocation" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <div class="radar-loading" id="radarLoading" role="status"><span class="radar-spin" aria-hidden="true"></span><span>기상청 레이더 불러오는 중…</span></div>
     </div>
     <div class="radar-foot">
-      <span class="radar-legend"><i class="lg lg-rain"></i>비<i class="lg lg-snow"></i>눈·진눈깨비<span class="radar-src">RainViewer · OpenStreetMap</span></span>
-      <a id="kmaLink" class="kma-link" href="https://www.weather.go.kr/wgis-nuri/html/map.html" target="_blank" rel="noopener">기상청 레이더 영상 →</a>
+      <span class="radar-src-note">기상청 날씨누리 · 실시간 강수 레이더</span>
+      <a id="kmaLink" class="kma-link" href="https://www.weather.go.kr/wgis-nuri/html/map.html?_1st=simple&amp;_2nd=simple-pop&amp;location=127.090016%2C37.493231&amp;center=127.090016%2C37.493231&amp;zoom=8.5&amp;fold=on" target="_blank" rel="noopener">기상청 레이더 크게 보기 →</a>
     </div>
   </section>
 
@@ -89,7 +87,7 @@
   <section class="card changes-card" id="changesSec" aria-label="최근 예보 변경" hidden>
     <div class="sec-head">
       <h2>🔄 최근 예보 변경</h2>
-      <span class="sec-sub">Open-Meteo 예보 기준</span>
+      <span class="sec-sub" id="changesSub">기상청 예보 기준</span>
     </div>
     <ul class="changes-list" id="changesList"></ul>
   </section>
@@ -140,7 +138,7 @@
         <p>하단 <b>공유(⬆️)</b> → <b>홈 화면에 추가</b> → <b>추가</b>. 홈 화면의 앱으로 열면 알림도 받을 수 있어요.</p>
       </div>
     </div>
-    <div class="app-foot">생각대로 날씨·정보 v1.0.0 · 날씨 Open-Meteo 예보 기준 · 레이더 RainViewer / 기상청 · 도로통제 송파구 공지</div>
+    <div class="app-foot">생각대로 날씨·정보 v1.0.1 · 날씨 기상청 예보 기준 (어제 비교·대체 Open-Meteo) · 레이더 기상청 날씨누리 · 도로통제 송파구 공지</div>
   </section>
 
 </main>
@@ -171,7 +169,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="./app.js?v=1.0.1"></script>
+<script src="./app.js?v=2"></script>
 </body>
 </html>

@@ -3,8 +3,10 @@
   'use strict';
 
   var API = 'https://hmyukcqlynanbbzjtxbf.supabase.co/functions/v1/weather-api';
-  var APP_VERSION = '1';
+  var APP_VERSION = '2';
   var DEFAULT_LOC = { mode: 'songpa', lat: 37.5048, lon: 127.0901, area: '송파 삼전동' };
+  // 생각대로 지정 삼전동 좌표 — 기상청 레이더 iframe·크게 보기 링크 기준
+  var KMA_SONGPA = { lon: 127.090016, lat: 37.493231 };
   var KMA_BASE = 'https://www.weather.go.kr/wgis-nuri/html/map.html?_1st=simple&_2nd=simple-pop';
   var TTL_MS = 10 * 60 * 1000;
 
@@ -31,7 +33,8 @@
     notify: false,
     pushSubscribed: false,
     deferredPrompt: null,
-    radar: { map: null, marker: null, layer: null, frames: [], idx: 0, nowIdx: 0, playing: false, timer: null, host: '', loaded: false, failed: false }
+    radarSrc: '',
+    radarLoadTimer: null
   };
 
   function $(id) { return document.getElementById(id); }
@@ -178,7 +181,6 @@
         saveLoc();
         updateLocPill();
         updateKmaLink();
-        initRadar(true);
         refreshWeather(true);
         if (!silent) toast('내 위치(' + (state.loc.area || '') + ') 기준으로 불러왔어요');
       });
@@ -194,7 +196,6 @@
       saveLoc();
       updateLocPill();
       updateKmaLink();
-      initRadar(true);
       refreshWeather(true);
       toast('송파 삼전동 기준으로 전환했어요');
     }
@@ -207,7 +208,7 @@
       var raw = localStorage.getItem(cacheKeyWeather(state.loc));
       if (!raw) return null;
       var o = JSON.parse(raw);
-      if (o && o.data && o.data.ok === true && (Date.now() - (o.at || 0) < TTL_MS)) return o.data;
+      if (o && o.data && o.data.ok === true && o.data.source && (Date.now() - (o.at || 0) < TTL_MS)) return o.data;
     } catch (e) { /* ignore */ }
     return null;
   }
@@ -248,6 +249,8 @@
     var area = state.loc.area || '송파 삼전동';
     $('areaName').textContent = area;
     $('updatedAt').textContent = (w.updatedAt ? w.updatedAt + ' 갱신' : '');
+    var srcNote = $('srcNote');
+    if (srcNote) srcNote.textContent = w.sourceLabel || (w.source === 'open-meteo' ? 'Open-Meteo 보조' : '기상청 예보 기준');
     $('heroIcon').innerHTML = iconSvg(w.weatherKind, 50);
     $('heroTemp').textContent = fmtT(w.temp);
     $('heroCond').textContent = (w.weatherText || '') + ' · 체감 ' + fmtT(w.feelsLike) + '°C';
@@ -325,6 +328,8 @@
       return isFinite(t) && (Date.now() - t) < 48 * 3600 * 1000;
     });
     if (!recent.length) { sec.hidden = true; ul.innerHTML = ''; return; }
+    var sub = $('changesSub');
+    if (sub) sub.textContent = recent[0].source || (state.weather && state.weather.sourceLabel) || '기상청 예보 기준';
     var html = '';
     for (var i = 0; i < Math.min(4, recent.length); i++) {
       var c = recent[i];
@@ -448,7 +453,7 @@
     // 최근 예보 변경(24시간 내) 한 줄
     var chg = (w.recent_changes || []).filter(function (c) { var t = Date.parse(c.detected_at); return isFinite(t) && (Date.now() - t) < 24 * 3600 * 1000; });
     if (chg.length) {
-      rainHtml += '<div class="pb-change">🔄 ' + esc(chg[0].message) + '<br><span style="font-weight:700;color:#B45309;opacity:.8">Open-Meteo 예보 기준</span></div>';
+      rainHtml += '<div class="pb-change">🔄 ' + esc(chg[0].message) + '<br><span style="font-weight:700;color:#B45309;opacity:.8">' + esc(chg[0].source || w.sourceLabel || '기상청 예보 기준') + '</span></div>';
     }
     $('popupRain').innerHTML = rainHtml;
 
@@ -469,122 +474,50 @@
     $('popupTraffic').innerHTML = trHtml;
   }
 
-  // ------------------------------ radar (Leaflet + RainViewer) ------------------------------
-  function updateKmaLink() {
-    var a = $('kmaLink');
-    if (!a) return;
-    var lon = state.loc.lon.toFixed(6), lat = state.loc.lat.toFixed(6);
-    a.href = KMA_BASE + '&location=' + encodeURIComponent(lon + ',' + lat) + '&center=' + encodeURIComponent(lon + ',' + lat) + '&zoom=8.5&fold=on';
+  // ------------------------------ radar (기상청 wgis-nuri iframe) ------------------------------
+  // 생각대로 지정 삼전동이면 exact 좌표, 내 위치면 현재 좌표 (경도,위도 순서)
+  function kmaRadarCoords() {
+    if (state.loc.mode === 'songpa') return KMA_SONGPA;
+    return { lon: Number(state.loc.lon), lat: Number(state.loc.lat) };
   }
-  function initRadar(recenter) {
-    var el = $('radarMap');
+  function kmaRadarUrl() {
+    var c = kmaRadarCoords();
+    var ll = encodeURIComponent(c.lon.toFixed(6) + ',' + c.lat.toFixed(6));
+    return KMA_BASE + '&location=' + ll + '&center=' + ll + '&zoom=8.5&fold=on';
+  }
+  function setRadarLoading(on) {
+    var el = $('radarLoading');
     if (!el) return;
-    if (typeof window.L === 'undefined') {
-      state.radar.failed = true;
-      el.innerHTML = '<div class="radar-fallback"><div>🗺️ 지도를 불러오지 못했어요.<br>아래 <b>기상청 레이더 영상</b>에서 확인해 주세요.</div></div>';
-      return;
-    }
-    var lat = state.loc.lat, lon = state.loc.lon;
-    if (!state.radar.map) {
-      var map = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, minZoom: 6, maxZoom: 12 });
-      map.setView([lat, lon], 8);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(map);
-      state.radar.marker = L.marker([lat, lon], {
-        icon: L.divIcon({ className: 'radar-me-wrap', html: '<div class="radar-me"><span></span></div>', iconSize: [26, 26], iconAnchor: [13, 13] }),
-        interactive: false, zIndexOffset: 800
-      }).addTo(map);
-      state.radar.map = map;
-      loadRadarFrames();
+    clearTimeout(state.radarLoadTimer);
+    if (on) {
+      el.innerHTML = '<span class="radar-spin" aria-hidden="true"></span><span>기상청 레이더 불러오는 중…</span>';
+      el.classList.remove('hide');
+      state.radarLoadTimer = setTimeout(function () {
+        if (!el.classList.contains('hide')) {
+          el.innerHTML = '<span>레이더가 늦게 뜨고 있어요.<br>아래 <b>기상청 레이더 크게 보기 →</b>로 확인해 주세요.</span>';
+        }
+      }, 12000);
     } else {
-      if (recenter !== false) state.radar.map.setView([lat, lon], state.radar.map.getZoom(), { animate: false });
-      if (state.radar.marker) state.radar.marker.setLatLng([lat, lon]);
-      if (state.radar.layer) state.radar.layer.addTo(state.radar.map);
+      el.classList.add('hide');
     }
-    setTimeout(function () { try { if (state.radar.map) state.radar.map.invalidateSize(); } catch (e) {} }, 250);
   }
-
-  function loadRadarFrames() {
-    if (state.radar.loading) return;
-    state.radar.loading = true;
-    fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-store' }).then(function (r) {
-      if (!r.ok) throw new Error('rv');
-      return r.json();
-    }).then(function (d) {
-      state.radar.loading = false;
-      var host = d.host || 'https://tilecache.rainviewer.com';
-      var past = (d.radar && d.radar.past) || [];
-      var nowcast = (d.radar && d.radar.nowcast) || [];
-      if (!past.length) throw new Error('no radar frames');
-      state.radar.host = host;
-      state.radar.frames = past.map(function (f) { return { time: f.time, path: f.path, nowcast: false }; })
-        .concat(nowcast.map(function (f) { return { time: f.time, path: f.path, nowcast: true }; }));
-      state.radar.nowIdx = past.length - 1;
-      state.radar.idx = state.radar.nowIdx;
-      state.radar.loaded = true;
-      var slider = $('radarSlider');
-      slider.min = 0; slider.max = state.radar.frames.length - 1; slider.value = state.radar.idx;
-      showRadarFrame(state.radar.idx);
-      startRadarPlay();
-    }).catch(function () {
-      state.radar.loading = false;
-      state.radar.failed = true;
-      $('radarTime').textContent = '레이더 불러오기 실패';
-    });
+  function updateKmaLink() {
+    var url = kmaRadarUrl();
+    var a = $('kmaLink');
+    if (a) a.href = url;
+    var f = $('kmaFrame');
+    if (f && state.radarSrc !== url) {
+      state.radarSrc = url;
+      setRadarLoading(true);
+      f.src = url; // 보이는 iframe + '크게 보기' 링크 모두 같은 기상청 레이더 주소
+    }
   }
-
-  function frameTimeLabel(f) {
-    var p = kstDate(f.time * 1000);
-    var hhmm = pad2(p.hh) + ':' + pad2(p.mm);
-    if (f.nowcast) return hhmm + ' 예측';
-    return hhmm;
-  }
-
-  function showRadarFrame(i) {
-    var r = state.radar;
-    if (!r.frames.length || !r.map) return;
-    i = Math.max(0, Math.min(r.frames.length - 1, i));
-    r.idx = i;
-    var f = r.frames[i];
-    var url = r.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png';
-    // RainViewer 레이더 타일은 줌 7까지 네이티브 지원 → 7 타일을 확대해 사용
-    var layer = L.tileLayer(url, { tileSize: 256, opacity: 0.72, zIndex: 5, maxNativeZoom: 7, maxZoom: 12, attribution: '' });
-    if (r.layer) { try { r.map.removeLayer(r.layer); } catch (e) {} }
-    layer.addTo(r.map);
-    r.layer = layer;
-    var slider = $('radarSlider');
-    if (Number(slider.value) !== i) slider.value = i;
-    var rel = i - r.nowIdx;
-    var suffix = '';
-    if (f.nowcast) suffix = ' · 예측 +' + (rel * 10) + '분';
-    else if (i === r.nowIdx) suffix = ' · 현재';
-    $('radarTime').textContent = frameTimeLabel(f) + suffix;
-  }
-
-  function startRadarPlay() {
-    var r = state.radar;
-    stopRadarPlay();
-    if (r.frames.length < 2) { $('radarPlay').textContent = '▶'; return; }
-    r.playing = true;
-    $('radarPlay').textContent = '⏸';
-    r.timer = setInterval(function () {
-      if (document.hidden) return;
-      var next = r.idx + 1;
-      if (next >= r.frames.length) next = 0;
-      showRadarFrame(next);
-    }, 850);
-  }
-  function stopRadarPlay() {
-    var r = state.radar;
-    if (r.timer) { clearInterval(r.timer); r.timer = null; }
-    r.playing = false;
-    var b = $('radarPlay');
-    if (b) b.textContent = '▶';
-  }
-  function toggleRadarPlay() {
-    if (state.radar.playing) stopRadarPlay();
-    else if (state.radar.frames.length > 1) startRadarPlay();
+  function initRadarFrame() {
+    var f = $('kmaFrame');
+    if (f) {
+      f.addEventListener('load', function () { setRadarLoading(false); });
+    }
+    updateKmaLink();
   }
 
   // ------------------------------ notifications ------------------------------
@@ -759,7 +692,7 @@
     var chgNew = chgAll.filter(function (c) { return seenChg.indexOf(String(c.id)) < 0; });
     if (chgNew.length) {
       var msg = chgNew.slice(0, 2).map(function (c) { return c.message; }).join('\n');
-      notifyLocal('🔄 예보 변경 · ' + (chgNew[0].hour_label || ''), msg + '\nOpen-Meteo 예보 기준', 'forecast-change');
+      notifyLocal('🔄 예보 변경 · ' + (chgNew[0].hour_label || ''), msg + '\n' + (chgNew[0].source || w.sourceLabel || '기상청 예보 기준'), 'forecast-change');
       toast('🔄 예보가 바뀌었어요 — 알림을 보냈어요');
     }
     try { localStorage.setItem(K.seenChangeIds, JSON.stringify(chgAll.map(function (c) { return String(c.id); }))); } catch (e) {}
@@ -824,16 +757,6 @@
     $('dailyOverlay').addEventListener('click', function (ev) { if (ev.target === $('dailyOverlay')) closePopup(); });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && state.popupOpen) closePopup(); });
     $('notifyBtn').onclick = toggleNotify;
-    $('radarPlay').onclick = toggleRadarPlay;
-    $('radarSlider').addEventListener('input', function () {
-      stopRadarPlay();
-      showRadarFrame(Number(this.value));
-    });
-    var rt = null;
-    window.addEventListener('resize', function () {
-      clearTimeout(rt);
-      rt = setTimeout(function () { try { if (state.radar.map) state.radar.map.invalidateSize(); } catch (e) {} }, 200);
-    });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && Date.now() - state.weatherAt > 5 * 60 * 1000) refreshAll(false);
     });
@@ -866,11 +789,10 @@
     loadSavedLoc();
     state.notify = (function () { try { return localStorage.getItem(K.notify) === 'on'; } catch (e) { return false; } })();
     updateNotifyUI();
-    updateKmaLink();
     bindEvents();
     initInstall();
     initSW();
-    initRadar(true);
+    initRadarFrame();
 
     // 위치 권한이 이미 허용돼 있으면 조용히 내 위치로 전환 시도
     try {
