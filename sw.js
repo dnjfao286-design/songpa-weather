@@ -1,17 +1,17 @@
-/* 생각대로 날씨·정보 — Service Worker (network-first, cache songpa-weather-v2) */
-const CACHE = 'songpa-weather-v2';
+/* 생각대로 날씨·정보 — Service Worker (network-first, cache songpa-weather-v3) */
+const CACHE = 'songpa-weather-v3';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=2',
-  './app.js?v=2',
-  './manifest.json?v=2',
+  './style.css?v=3',
+  './app.js?v=3',
+  './manifest.json?v=3',
   './version.json',
-  './icon-192.png?v=2',
-  './icon-512.png?v=2',
-  './icon-512-maskable.png?v=2',
-  './apple-touch-icon.png?v=2',
-  './logo-saenggakdaero.png?v=2'
+  './icon-192.png',
+  './icon-512.png',
+  './icon-512-maskable.png',
+  './apple-touch-icon.png',
+  './logo-saenggakdaero.png'
 ];
 
 self.addEventListener('install', (e) => {

@@ -192,6 +192,10 @@ a{ text-decoration:none; }
 .install-card p{ margin:5px 0 0; font-size:12px; color:var(--muted); line-height:1.55; font-weight:600; }
 .install-card p b{ color:var(--ink); font-weight:900; }
 .install-btn{ width:100%; margin-top:9px; padding:10px 12px; border:0; border-radius:12px; background:var(--blue-deep); color:#fff; font-size:13px; font-weight:900; }
+.install-steps{ margin:8px 0 0; padding:0 0 0 18px; font-size:12px; color:var(--muted); line-height:1.6; font-weight:600; }
+.install-steps li{ margin-top:2px; }
+.install-steps b{ color:var(--ink); font-weight:900; }
+.install-card.warn{ border-color:#F5C26B; background:#FFFBF2; }
 .app-foot{ margin-top:10px; font-size:10.5px; color:var(--faint); text-align:center; line-height:1.6; font-weight:600; }
 
 /* ---------- daily popup ---------- */

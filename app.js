@@ -3,7 +3,7 @@
   'use strict';
 
   var API = 'https://hmyukcqlynanbbzjtxbf.supabase.co/functions/v1/weather-api';
-  var APP_VERSION = '2';
+  var APP_VERSION = '3';
   var DEFAULT_LOC = { mode: 'songpa', lat: 37.5048, lon: 127.0901, area: '송파 삼전동' };
   // 생각대로 지정 삼전동 좌표 — 기상청 레이더 iframe·크게 보기 링크 기준
   var KMA_SONGPA = { lon: 127.090016, lat: 37.493231 };
@@ -699,38 +699,94 @@
   }
 
   // ------------------------------ install ------------------------------
+  function getDeferredPrompt() {
+    return window.__deferredInstallPrompt || state.deferredPrompt || null;
+  }
+  function isInAppBrowser() {
+    var ua = navigator.userAgent || '';
+    return /KAKAOTALK|KakaoTalk|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|BAND|EverytimeApp|Snapchat|TikTok|Twitter/i.test(ua);
+  }
+  function isEdgeBrowser() { return /Edg(e)?\//.test(navigator.userAgent || ''); }
+  function isAndroidPhone() { return /Android/i.test(navigator.userAgent || ''); }
+
   function updateInstallUI() {
-    var desc = $('installAndroidDesc'), btn = $('installBtn');
+    var desc = $('installAndroidDesc'), btn = $('installBtn'), steps = $('installSteps');
     if (!desc || !btn) return;
+    var card = desc.parentNode;
+    var p = getDeferredPrompt();
+    if (card && card.classList) card.classList.remove('warn');
+    if (steps) { steps.hidden = true; steps.innerHTML = ''; }
     if (isStandalone()) {
       desc.innerHTML = '이미 <b>앱으로 실행 중</b>이에요 ✅ 홈 화면·바탕화면 아이콘으로 언제든 열 수 있어요.';
       btn.hidden = true;
-    } else if (state.deferredPrompt) {
+    } else if (isInAppBrowser()) {
+      if (card && card.classList) card.classList.add('warn');
+      desc.innerHTML = '지금 보시는 <b>앱 내부 브라우저</b>에서는 설치가 안 돼요. 오른쪽 위 <b>⋯</b> → <b>다른 브라우저에서 열기</b>(Chrome·Edge)로 연 뒤 설치해 주세요.';
+      btn.hidden = true;
+      if (steps) {
+        steps.hidden = false;
+        steps.innerHTML = '<li>PC Chrome: 주소창 오른쪽 <b>설치 아이콘</b> 또는 <b>⋮</b> → <b>저장 및 공유</b> → <b>페이지 앱으로 설치</b></li>' +
+          '<li>PC Edge: 주소창 오른쪽 <b>설치 아이콘</b> 또는 <b>···</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b></li>';
+      }
+    } else if (p) {
       desc.innerHTML = '<b>앱 설치하기</b>를 누르면 홈 화면·바탕화면에 추가돼요.';
       btn.hidden = false;
     } else {
-      desc.innerHTML = 'Chrome·Edge 주소창 오른쪽의 <b>설치 아이콘</b> 또는 메뉴(⋮) → <b>앱 설치</b>를 누르면 홈 화면·바탕화면에 추가돼요.';
+      if (isEdgeBrowser()) {
+        desc.innerHTML = 'Edge 주소창 오른쪽의 <b>설치 아이콘</b> 또는 <b>···</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b>를 누르면 바탕화면에 추가돼요.';
+      } else if (isAndroidPhone()) {
+        desc.innerHTML = 'Chrome 메뉴 <b>⋮</b> → <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누르면 추가돼요.';
+      } else {
+        desc.innerHTML = 'Chrome·Edge 주소창 오른쪽의 <b>설치 아이콘</b> 또는 메뉴 <b>⋮</b> → <b>저장 및 공유</b> → <b>페이지 앱으로 설치</b>를 누르면 바탕화면에 추가돼요.';
+      }
       btn.hidden = true;
     }
   }
   function initInstall() {
+    state.deferredPrompt = window.__deferredInstallPrompt || state.deferredPrompt || null;
     updateInstallUI();
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       state.deferredPrompt = e;
+      window.__deferredInstallPrompt = e;
+      updateInstallUI();
+    });
+    window.addEventListener('pwa-install-available', function () {
+      state.deferredPrompt = window.__deferredInstallPrompt || state.deferredPrompt;
       updateInstallUI();
     });
     window.addEventListener('appinstalled', function () {
       state.deferredPrompt = null;
+      window.__deferredInstallPrompt = null;
       updateInstallUI();
       toast('앱을 설치했어요! 홈 화면·바탕화면에서 열 수 있어요');
     });
+    window.addEventListener('load', function () { setTimeout(updateInstallUI, 1500); });
     var btn = $('installBtn');
     if (btn) btn.onclick = function () {
-      var p = state.deferredPrompt;
-      if (!p) return;
-      p.prompt();
-      Promise.resolve(p.userChoice).then(function () { state.deferredPrompt = null; updateInstallUI(); });
+      var p = getDeferredPrompt();
+      if (!p) { updateInstallUI(); return; }
+      var choice = null;
+      try {
+        p.prompt();
+        choice = p.userChoice;
+      } catch (err) {
+        state.deferredPrompt = null;
+        window.__deferredInstallPrompt = null;
+        updateInstallUI();
+        return;
+      }
+      Promise.resolve(choice).then(function (ch) {
+        state.deferredPrompt = null;
+        window.__deferredInstallPrompt = null;
+        updateInstallUI();
+        if (ch && ch.outcome === 'accepted') toast('설치를 시작했어요! 잠시만 기다려 주세요');
+        else toast('설치 창을 닫았어요 — 주소창의 설치 아이콘으로 다시 설치할 수 있어요');
+      }).catch(function () {
+        state.deferredPrompt = null;
+        window.__deferredInstallPrompt = null;
+        updateInstallUI();
+      });
     };
   }
 
