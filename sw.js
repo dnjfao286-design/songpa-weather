@@ -3,7 +3,7 @@ const CACHE = 'songpa-weather-v1';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=1',
+  './style.css?v=1.0.2',
   './app.js?v=1.0.1',
   './manifest.json',
   './version.json',
