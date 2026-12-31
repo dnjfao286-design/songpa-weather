@@ -1,11 +1,11 @@
-/* 생각대로 날씨·정보 — Service Worker (network-first, cache songpa-weather-v3) */
-const CACHE = 'songpa-weather-v3';
+/* 생각대로 날씨·정보 — Service Worker (network-first, cache songpa-weather-v4) */
+const CACHE = 'songpa-weather-v4';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=3',
-  './app.js?v=3',
-  './manifest.json?v=3',
+  './style.css?v=4',
+  './app.js?v=4',
+  './manifest.json',
   './version.json',
   './icon-192.png',
   './icon-512.png',

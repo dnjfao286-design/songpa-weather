@@ -3,7 +3,7 @@
   'use strict';
 
   var API = 'https://hmyukcqlynanbbzjtxbf.supabase.co/functions/v1/weather-api';
-  var APP_VERSION = '3';
+  var APP_VERSION = '4';
   var DEFAULT_LOC = { mode: 'songpa', lat: 37.5048, lon: 127.0901, area: '송파 삼전동' };
   // 생각대로 지정 삼전동 좌표 — 기상청 레이더 iframe·크게 보기 링크 기준
   var KMA_SONGPA = { lon: 127.090016, lat: 37.493231 };
@@ -33,6 +33,7 @@
     notify: false,
     pushSubscribed: false,
     deferredPrompt: null,
+    installInstalled: false,
     radarSrc: '',
     radarLoadTimer: null
   };
@@ -709,6 +710,42 @@
   function isEdgeBrowser() { return /Edg(e)?\//.test(navigator.userAgent || ''); }
   function isAndroidPhone() { return /Android/i.test(navigator.userAgent || ''); }
 
+  // 설치 방법 안내(프롬프트가 없을 때 모달 내용)
+  function installHelpContent() {
+    var note = '';
+    if (isInAppBrowser()) note = '지금은 카카오톡·네이버 등 <b>앱 안의 브라우저</b>예요. 오른쪽 위 <b>⋯</b> → <b>다른 브라우저에서 열기</b>(Chrome·Edge)로 먼저 연 뒤 설치해 주세요.';
+    var steps = [];
+    if (isIOS()) {
+      steps = ['Safari 하단 <b>공유(⬆️)</b> 버튼을 누르기', '<b>홈 화면에 추가</b> → <b>추가</b> 누르기'];
+    } else if (isEdgeBrowser()) {
+      steps = ['주소창 오른쪽의 <b>설치 아이콘</b>(모니터+화살표)을 누르기', '또는 주소창 오른쪽 <b>···</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b> 누르기', '<b>설치</b>를 누르면 바탕화면에 아이콘이 생겨요'];
+    } else if (isAndroidPhone()) {
+      steps = ['Chrome 오른쪽 위 <b>⋮</b> 메뉴를 누르기', '<b>앱 설치</b>(또는 <b>홈 화면에 추가</b>) → <b>설치</b> 누르기'];
+    } else {
+      steps = ['주소창 오른쪽의 <b>설치 아이콘</b>(모니터+⬇ 화살표)을 누르기', '또는 <b>⋮</b> → <b>저장 및 공유</b> → <b>페이지를 앱으로 설치</b> 누르기', '<b>설치</b>를 누르면 바탕화면에 아이콘이 생겨요'];
+    }
+    return { note: note, steps: steps };
+  }
+  function openInstallHelp() {
+    var c = installHelpContent();
+    var note = $('installHelpNote'), steps = $('installHelpSteps'), ov = $('installHelp');
+    if (!ov || !steps) { toast('주소창 오른쪽 설치 아이콘 또는 ⋮ → 저장 및 공유 → 페이지를 앱으로 설치'); return; }
+    if (note) {
+      if (c.note) { note.innerHTML = c.note; note.hidden = false; } else { note.innerHTML = ''; note.hidden = true; }
+    }
+    var html = '';
+    for (var i = 0; i < c.steps.length; i++) html += '<li>' + c.steps[i] + '</li>';
+    steps.innerHTML = html;
+    ov.hidden = false;
+    document.body.classList.add('modal-open');
+  }
+  function closeInstallHelp() {
+    var el = $('installHelp');
+    if (!el || el.hidden) return;
+    el.hidden = true;
+    if (!state.popupOpen) document.body.classList.remove('modal-open');
+  }
+
   function updateInstallUI() {
     var desc = $('installAndroidDesc'), btn = $('installBtn'), steps = $('installSteps');
     if (!desc || !btn) return;
@@ -716,30 +753,24 @@
     var p = getDeferredPrompt();
     if (card && card.classList) card.classList.remove('warn');
     if (steps) { steps.hidden = true; steps.innerHTML = ''; }
-    if (isStandalone()) {
+    if (state.installInstalled || isStandalone()) {
       desc.innerHTML = '이미 <b>앱으로 실행 중</b>이에요 ✅ 홈 화면·바탕화면 아이콘으로 언제든 열 수 있어요.';
       btn.hidden = true;
-    } else if (isInAppBrowser()) {
+      return;
+    }
+    // 설치 프롬프트(beforeinstallprompt)가 없어도 버튼은 항상 보이게 — 누르면 설치 방법 모달
+    btn.hidden = false;
+    if (isInAppBrowser()) {
       if (card && card.classList) card.classList.add('warn');
-      desc.innerHTML = '지금 보시는 <b>앱 내부 브라우저</b>에서는 설치가 안 돼요. 오른쪽 위 <b>⋯</b> → <b>다른 브라우저에서 열기</b>(Chrome·Edge)로 연 뒤 설치해 주세요.';
-      btn.hidden = true;
-      if (steps) {
-        steps.hidden = false;
-        steps.innerHTML = '<li>PC Chrome: 주소창 오른쪽 <b>설치 아이콘</b> 또는 <b>⋮</b> → <b>저장 및 공유</b> → <b>페이지 앱으로 설치</b></li>' +
-          '<li>PC Edge: 주소창 오른쪽 <b>설치 아이콘</b> 또는 <b>···</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b></li>';
-      }
+      desc.innerHTML = '지금 보시는 <b>앱 내부 브라우저</b>에서는 바로 설치가 안 돼요. <b>앱 설치하기</b>를 누르면 방법을 알려드려요.';
     } else if (p) {
       desc.innerHTML = '<b>앱 설치하기</b>를 누르면 홈 화면·바탕화면에 추가돼요.';
-      btn.hidden = false;
+    } else if (isEdgeBrowser()) {
+      desc.innerHTML = '<b>앱 설치하기</b>를 누르면 설치 방법을 알려드려요.<br>주소창 오른쪽 <b>···</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b>';
+    } else if (isAndroidPhone()) {
+      desc.innerHTML = '<b>앱 설치하기</b>를 누르면 설치 방법을 알려드려요.<br><b>⋮</b> → <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)';
     } else {
-      if (isEdgeBrowser()) {
-        desc.innerHTML = 'Edge 주소창 오른쪽의 <b>설치 아이콘</b> 또는 <b>···</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b>를 누르면 바탕화면에 추가돼요.';
-      } else if (isAndroidPhone()) {
-        desc.innerHTML = 'Chrome 메뉴 <b>⋮</b> → <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누르면 추가돼요.';
-      } else {
-        desc.innerHTML = 'Chrome·Edge 주소창 오른쪽의 <b>설치 아이콘</b> 또는 메뉴 <b>⋮</b> → <b>저장 및 공유</b> → <b>페이지 앱으로 설치</b>를 누르면 바탕화면에 추가돼요.';
-      }
-      btn.hidden = true;
+      desc.innerHTML = '<b>앱 설치하기</b>를 누르면 설치 방법을 알려드려요.<br>주소창 오른쪽 <b>설치 아이콘</b> 또는 <b>⋮</b> → <b>저장 및 공유</b> → <b>페이지를 앱으로 설치</b>';
     }
   }
   function initInstall() {
@@ -758,6 +789,7 @@
     window.addEventListener('appinstalled', function () {
       state.deferredPrompt = null;
       window.__deferredInstallPrompt = null;
+      state.installInstalled = true;
       updateInstallUI();
       toast('앱을 설치했어요! 홈 화면·바탕화면에서 열 수 있어요');
     });
@@ -765,7 +797,7 @@
     var btn = $('installBtn');
     if (btn) btn.onclick = function () {
       var p = getDeferredPrompt();
-      if (!p) { updateInstallUI(); return; }
+      if (!p) { openInstallHelp(); return; }
       var choice = null;
       try {
         p.prompt();
@@ -774,6 +806,7 @@
         state.deferredPrompt = null;
         window.__deferredInstallPrompt = null;
         updateInstallUI();
+        openInstallHelp();
         return;
       }
       Promise.resolve(choice).then(function (ch) {
@@ -781,7 +814,7 @@
         window.__deferredInstallPrompt = null;
         updateInstallUI();
         if (ch && ch.outcome === 'accepted') toast('설치를 시작했어요! 잠시만 기다려 주세요');
-        else toast('설치 창을 닫았어요 — 주소창의 설치 아이콘으로 다시 설치할 수 있어요');
+        else toast('설치 창을 닫았어요 — 앱 설치하기를 다시 누르면 설치 방법을 알려드려요');
       }).catch(function () {
         state.deferredPrompt = null;
         window.__deferredInstallPrompt = null;
@@ -811,7 +844,17 @@
       if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     $('dailyOverlay').addEventListener('click', function (ev) { if (ev.target === $('dailyOverlay')) closePopup(); });
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && state.popupOpen) closePopup(); });
+    var ih = $('installHelp');
+    if (ih) {
+      if ($('installHelpClose')) $('installHelpClose').onclick = closeInstallHelp;
+      if ($('installHelpOk')) $('installHelpOk').onclick = closeInstallHelp;
+      ih.addEventListener('click', function (ev) { if (ev.target === ih) closeInstallHelp(); });
+    }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      if (state.popupOpen) closePopup();
+      closeInstallHelp();
+    });
     $('notifyBtn').onclick = toggleNotify;
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && Date.now() - state.weatherAt > 5 * 60 * 1000) refreshAll(false);
