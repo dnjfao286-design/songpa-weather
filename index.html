@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>생각대로 날씨·정보</title>
+<meta name="description" content="생각대로 송파 — 실시간 강수 레이더, 시간별·7일 날씨, 송파구 도로통제·행사, 비·눈·도로통제·예보 변경 알림">
+<meta name="theme-color" content="#0B1B3E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="생각대로 날씨">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <img class="brand-logo" src="./logo-saenggakdaero.png" alt="생각대로" width="72" height="24">
+      <h1 class="brand-title"><span class="sr-only">생각대로 </span>날씨<span class="dot">·</span>정보</h1>
+    </div>
+    <div class="top-actions">
+      <span class="live" aria-hidden="true"><i class="live-dot"></i>LIVE</span>
+      <button id="locBtn" class="pill" type="button" aria-label="위치 변경: 송파 삼전동 / 내 위치">📍 송파 삼전동</button>
+      <button id="dailyBtn" class="icon-btn" type="button" aria-label="오늘의 날씨 알림 다시보기" title="오늘의 날씨">🔔</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+
+  <!-- 1. 현재 날씨 -->
+  <section class="card hero" id="heroCard" aria-label="현재 날씨">
+    <div class="hero-top">
+      <div class="hero-loc"><b id="areaName">송파 삼전동</b><span class="hero-upd" id="updatedAt">불러오는 중…</span></div>
+      <span class="src-note">Open-Meteo 예보 기준</span>
+    </div>
+    <div class="hero-main">
+      <div class="hero-icon" id="heroIcon"></div>
+      <div class="hero-temp"><span id="heroTemp">--</span><small>°C</small></div>
+      <div class="hero-side">
+        <div class="hero-cond" id="heroCond">날씨를 불러오는 중…</div>
+        <span class="diff-badge same" id="heroDiff">어제와 비교 중…</span>
+      </div>
+    </div>
+    <div class="chips" id="heroChips">
+      <div class="chip"><span>강수확률</span><b>--</b></div>
+      <div class="chip"><span>바람</span><b>--</b></div>
+      <div class="chip"><span>습도</span><b>--</b></div>
+      <div class="chip"><span>최저/최고</span><b>--</b></div>
+    </div>
+  </section>
+
+  <!-- 2. 실시간 강수 레이더 -->
+  <section class="card radar-card" id="radarSec" aria-label="실시간 강수 레이더">
+    <div class="sec-head">
+      <h2>실시간 강수 레이더</h2>
+      <span class="sec-sub live-txt" id="radarTime">불러오는 중…</span>
+    </div>
+    <div class="radar-map" id="radarMap"></div>
+    <div class="radar-ctrl">
+      <button id="radarPlay" class="radar-play" type="button" aria-label="레이더 재생 또는 일시정지">⏸</button>
+      <input id="radarSlider" type="range" min="0" max="0" value="0" step="1" aria-label="레이더 시각 선택">
+    </div>
+    <div class="radar-foot">
+      <span class="radar-legend"><i class="lg lg-rain"></i>비<i class="lg lg-snow"></i>눈·진눈깨비<span class="radar-src">RainViewer · OpenStreetMap</span></span>
+      <a id="kmaLink" class="kma-link" href="https://www.weather.go.kr/wgis-nuri/html/map.html" target="_blank" rel="noopener">기상청 레이더 영상 →</a>
+    </div>
+  </section>
+
+  <!-- 3. 알림 -->
+  <section class="card notify-card" id="notifySec" aria-label="비·눈·도로통제 알림">
+    <div class="notify-top">
+      <span class="notify-title">🔔 비·눈 · 도로통제 알림</span>
+      <span id="notifyState" class="notify-state off">꺼짐</span>
+    </div>
+    <div class="notify-desc">비·눈 소식, 예보 변경(예: 눈 → 흐림), 새 송파 도로통제가 생길 때만 알려드려요. 맑은 날엔 조용해요.</div>
+    <button id="notifyBtn" class="notify-btn" type="button">🔔 비·눈 · 도로통제 알림 받기</button>
+    <div class="notify-foot" id="notifyFoot"><span>기기 알림 권한을 한 번만 허용해 주세요</span></div>
+  </section>
+
+  <!-- 4. 최근 예보 변경 (변경이 있을 때만 표시) -->
+  <section class="card changes-card" id="changesSec" aria-label="최근 예보 변경" hidden>
+    <div class="sec-head">
+      <h2>🔄 최근 예보 변경</h2>
+      <span class="sec-sub">Open-Meteo 예보 기준</span>
+    </div>
+    <ul class="changes-list" id="changesList"></ul>
+  </section>
+
+  <!-- 5. 시간별 날씨 -->
+  <section class="card" id="hourlySec" aria-label="시간별 날씨">
+    <div class="sec-head">
+      <h2>시간별 날씨</h2>
+      <span class="sec-sub">기온 · 강수확률</span>
+    </div>
+    <div class="hours" id="hourlyStrip"></div>
+  </section>
+
+  <!-- 6. 7일 예보 -->
+  <section class="card" id="dailySec" aria-label="7일 예보">
+    <div class="sec-head">
+      <h2>7일 예보</h2>
+      <span class="sec-sub" id="dailySub">비·눈 예보</span>
+    </div>
+    <div class="days" id="dailyList"></div>
+  </section>
+
+  <!-- 7. 송파구 도로통제 · 행사 -->
+  <section class="card" id="trafficSec" aria-label="송파구 도로통제 · 행사">
+    <div class="sec-head">
+      <h2>송파구 도로통제 · 행사</h2>
+      <span class="sec-sub" id="trafficSub">불러오는 중…</span>
+    </div>
+    <div class="alerts" id="trafficList"></div>
+  </section>
+
+  <!-- 8. 앱 설치 -->
+  <section class="card" id="installSec" aria-label="앱 설치">
+    <div class="sec-head">
+      <h2>앱 설치</h2>
+      <span class="sec-sub">홈 화면에 추가 · 오프라인 실행</span>
+    </div>
+    <div class="install-grid">
+      <div class="install-card">
+        <div class="ic">🤖</div>
+        <div class="it">Android · PC (Chrome / Edge)</div>
+        <p id="installAndroidDesc">브라우저 메뉴에서 <b>앱 설치</b>를 누르면 홈 화면·바탕화면에 추가되고, 주소창 없이 앱처럼 열려요.</p>
+        <button id="installBtn" class="install-btn" type="button" hidden>앱 설치하기</button>
+      </div>
+      <div class="install-card">
+        <div class="ic">🍎</div>
+        <div class="it">iPhone · iPad (Safari)</div>
+        <p>하단 <b>공유(⬆️)</b> → <b>홈 화면에 추가</b> → <b>추가</b>. 홈 화면의 앱으로 열면 알림도 받을 수 있어요.</p>
+      </div>
+    </div>
+    <div class="app-foot">생각대로 날씨·정보 v1.0.0 · 날씨 Open-Meteo 예보 기준 · 레이더 RainViewer / 기상청 · 도로통제 송파구 공지</div>
+  </section>
+
+</main>
+
+<!-- 첫 방문(하루 1회) 오늘의 날씨 팝업 -->
+<div class="overlay" id="dailyOverlay" hidden>
+  <div class="popup" role="dialog" aria-modal="true" aria-labelledby="popupSrTitle">
+    <div class="popup-head">
+      <div class="popup-brand">
+        <img src="./logo-saenggakdaero.png" alt="생각대로" width="60" height="20">
+        <span>날씨<span class="dot">·</span>정보</span>
+      </div>
+      <button id="popupClose" class="popup-x" type="button" aria-label="닫기">✕</button>
+    </div>
+    <h2 id="popupSrTitle" class="sr-only">오늘의 날씨 알림</h2>
+    <div class="popup-date" id="popupDate">오늘</div>
+    <div class="popup-now">
+      <div class="popup-icon" id="popupIcon"></div>
+      <div class="popup-temp"><span id="popupTemp">--</span><small>°C</small></div>
+      <div class="popup-cond" id="popupCond">날씨를 불러오는 중…</div>
+    </div>
+    <span class="popup-diff same" id="popupDiff">어제와 비교 중…</span>
+    <div class="popup-block" id="popupRain"></div>
+    <div class="popup-block" id="popupTraffic"></div>
+    <button id="popupCta" class="cta" type="button">확인 · 레이더 보기</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
