@@ -487,7 +487,7 @@
     var lat = state.loc.lat, lon = state.loc.lon;
     if (!state.radar.map) {
       var map = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, minZoom: 6, maxZoom: 12 });
-      map.setView([lat, lon], 9);
+      map.setView([lat, lon], 8);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
       }).addTo(map);
@@ -548,7 +548,8 @@
     r.idx = i;
     var f = r.frames[i];
     var url = r.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png';
-    var layer = L.tileLayer(url, { tileSize: 256, opacity: 0.72, zIndex: 5, maxZoom: 10, attribution: '' });
+    // RainViewer 레이더 타일은 줌 7까지 네이티브 지원 → 7 타일을 확대해 사용
+    var layer = L.tileLayer(url, { tileSize: 256, opacity: 0.72, zIndex: 5, maxNativeZoom: 7, maxZoom: 12, attribution: '' });
     if (r.layer) { try { r.map.removeLayer(r.layer); } catch (e) {} }
     layer.addTo(r.map);
     r.layer = layer;
